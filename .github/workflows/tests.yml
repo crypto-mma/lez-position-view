@@ -1,4 +1,5 @@
-# The unit tests and the UI tests, with the commands the README gives. Both run in Docker.
+# The unit tests and the UI tests on Linux, with the commands the README gives, in Docker. On macOS
+# only a build and the unit tests. Nothing is uploaded.
 name: Tests
 
 on:
@@ -26,3 +27,19 @@ jobs:
         run: scripts/nix.sh nix build path:/src#unit-tests -L
       - name: UI tests
         run: scripts/test-ui.sh
+
+  macos-build:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # GitHub's Macs have no Docker, so Nix is installed on the runner. Same caches as scripts/nix.sh.
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            extra-substituters = https://cache.nix.logos.co/public https://logos-co.cachix.org
+            extra-trusted-public-keys = public:zaDAOkd+E3cQyFm9J7qejQYd9HoLJc1SJvnk68hNWeI= logos-co.cachix.org-1:12K8609ho1pCt0erUQrOrs/KmOuhWq/EhVwhzQRb35E=
+      - name: Unit tests and packages
+        run: nix build .#unit-tests .#lgx-portable .#stablecoin-module-lgx-portable --no-update-lock-file -L
