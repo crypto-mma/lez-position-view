@@ -124,11 +124,10 @@ Builds of the same commit with two separate Nix stores gave identical files.
 |---|---|
 | Linux arm64 | built, tested, and checked by hand |
 | Linux x86-64 | not checked by hand; the Tests workflow says whether the tests pass |
-| macOS arm64 | nobody has opened the app there; the Tests workflow says whether the packages build |
+| macOS arm64 | **untested**: never built |
 
 The Tests workflow (`.github/workflows/tests.yml`) runs the unit and UI tests on Linux arm64 and
-x86-64 for each pull request and each push to `main`. On macOS arm64 it builds the packages and runs
-the unit tests, but no UI tests. It uploads nothing. The repository's Actions tab has the results.
+x86-64 for each pull request and each push to `main`. The repository's Actions tab has the results.
 
 ## Install
 
