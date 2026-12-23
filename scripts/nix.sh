@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a command in a pinned Nix container against a copy of this checkout. Needs only Docker.
+# Run a command in a pinned Nix container against a copy of this checkout. Needs Docker and a git clone.
 #
 #   scripts/nix.sh [-o <dir>] <command...>
 #
