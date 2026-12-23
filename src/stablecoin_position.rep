@@ -1,7 +1,11 @@
-// What the screen can ask for. Both calls only read. Every amount and rate in a
+// What the screen can ask for. Every call only reads. Every amount and rate in a
 // reply is a decimal string; see screen_model.h for the fields.
 class StablecoinPosition
 {
     SLOT(QVariantMap readProtocol())
-    SLOT(QVariantMap readPosition(QString ownerId))
+    // The two rates are what readProtocol gave. The estimate is made with them.
+    SLOT(QVariantMap readPosition(QString ownerId, QString feePerMillisecond, QString redemptionRatePerMillisecond))
+    // The open wallet's accounts, without asking the node. owners: the first 20 public
+    // ones, in base58. publicCount and privateCount: how many there are.
+    SLOT(QVariantMap walletAccounts())
 }

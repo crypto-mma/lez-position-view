@@ -17,6 +17,8 @@ const pristine = JSON.stringify(recording.accounts);
 
 let accounts = JSON.parse(pristine);
 let down = false;
+let unreadable = "";  // an account whose reads fail
+const asked = new Set();
 const unanswered = new Set();
 
 const sequencer = createServer((request, response) => {
@@ -25,6 +27,8 @@ const sequencer = createServer((request, response) => {
   request.on("end", () => {
     if (down) return void request.socket.destroy();
     const { id, method, params } = JSON.parse(body);
+    if (method.startsWith("getAccount")) asked.add(params[0]);
+    if (unreadable && params?.[0] === unreadable) return void request.socket.destroy();
     const reply = { jsonrpc: "2.0", id };
     if (method === "getAccount") reply.result = accounts[params[0]] ?? null;
     else if (method === "getAccountBalance") reply.result = 0;
@@ -104,6 +108,12 @@ function percent(numerator, denominator) {
   return hundredths.slice(0, -2) + (fraction ? "." + fraction : "") + "%";
 }
 
+// Prices have 27 decimals and show at least two.
+function price(raw) {
+  const [whole, fraction = ""] = amount(BigInt(raw) / 10n ** 9n, false).split(".");
+  return `${whole}.${fraction.padEnd(2, "0")}`;
+}
+
 function cardsFor(name) {
   const { position, minimumRatio } = recording.expected[name];
   return {
@@ -113,6 +123,26 @@ function cardsFor(name) {
     ratioCard: percent(BigInt(position.collateral) * BigInt(minimumRatio), BigInt(position.required) * 10n ** 27n),
   };
 }
+
+// A yearly change, given as "0.065103523924", the way the cards show it.
+function yearly(change) {
+  return percent(BigInt(change.replace(/\D/g, "")), 10n ** 12n);
+}
+
+async function addAccounts(app, count) {
+  await on(app, "walletOpener", `addAccounts(${count})`);
+  await expectThat(app, "walletOpener", "added", count);
+}
+
+// Presses the button and gives the addresses that were asked about, once all were.
+async function list(app) {
+  await expectThat(app, "listButton", "enabled", true);
+  await on(app, "listButton", "clicked()");
+  await expectThat(app, "walletPositions", `accounts.state === "ok" && !listing`, true);
+  return JSON.parse(await on(app, "walletPositions", "JSON.stringify(accounts.owners)"));
+}
+
+const listed = `JSON.stringify(found.map(position => [position.ownerId, position.ratio.text]))`;
 
 const title = `visible ? title : "(hidden)"`;
 const line = `visible ? text : "(hidden)"`;
@@ -150,13 +180,19 @@ test("open wallet: shows the protocol state", async (app) => {
   await on(app, "retryButton", "clicked()");
   await expectThat(app, "stablecoinPosition", "protocol.state", "ok");
 
-  const { minimumRatio, chainTimeMs } = recording.expected.healthy;
+  const { redemptionPrice, minimumRatio, chainTimeMs, marketPrice, redemptionRateYearly, feeYearly }
+    = recording.expected.healthy;
   await expectCards(app, {
-    redemptionPriceCard: "1.00",
+    redemptionPriceCard: price(redemptionPrice),
+    redemptionRateCard: yearly(redemptionRateYearly),
+    marketPriceCard: price(marketPrice),
     minimumRatioCard: percent(BigInt(minimumRatio), 10n ** 27n),
-    feeCard: "4.84%",
+    feeCard: yearly(feeYearly),
     statusCard: "Active",
   });
+  await expectThat(app, "redemptionRateCard", "caption", "Rise per year, estimated");
+  // The module gives no age for a price it accepts, only the limit it is within.
+  await expectThat(app, "marketPriceCard", "caption", "At most 24 hours old");
   const utc = new Date(Number(chainTimeMs)).toISOString().slice(0, 19).replace("T", " ");
   const time = await on(app, "protocolTime", "text");
   if (!time.includes(`As of ${utc} UTC`)) throw new Error(`wrong time: ${time}`);
@@ -243,6 +279,85 @@ test("position exactly at the minimum: neither above nor below", async (app) => 
   accounts = JSON.parse(pristine);
 });
 
+test("estimate: the ratio later on and when it reaches the minimum", async (app) => {
+  const { minimumRatio, estimate } = recording.expected.nearMinimum;
+  const reached = Math.floor(estimate.minimumAfterMs / 86400000);
+  if (reached < 31 || reached > 89) throw new Error(`the recording reaches the minimum after ${reached} days`);
+  await show(app, recording.owners.nearMinimum);
+  await expectCards(app, cardsFor("nearMinimum"));
+  await expectThat(app, "estimateSection", "String(estimate.minimumAfterMs)", estimate.minimumAfterMs);
+  for (const [index, days] of [1, 7, 30, 90].entries()) {
+    await on(app, "horizonChoice", `activated(${index})`);
+    const ratio = percent(BigInt(estimate.ratioAfterDays[days]), 10n ** 27n);
+    await expectThat(app, "estimateOutcome", line,
+      `After ${days === 1 ? "1 day" : `${days} days`} its ratio would be ${ratio}. `
+      + `The minimum is ${percent(BigInt(minimumRatio), 10n ** 27n)}. `
+      + (days === 90 ? `It would reach the minimum after ${reached} days.` : "It wouldn't reach the minimum in that time."));
+  }
+  await show(app, recording.owners.belowMinimum);
+  await expectThat(app, "estimateOutcome", `text.endsWith("It is at or below the minimum now.")`, true);
+});
+
+test("list: reads nothing until asked, then says there is nothing", async (app) => {
+  const before = new Set(asked);
+  await addAccounts(app, 3);  // a new wallet starts with one public and one private account
+  const owners = await list(app);
+  if (owners.length !== 4) throw new Error(`accounts: ${owners}`);
+  for (const owner of owners) {
+    if (before.has(owner)) throw new Error(`${owner} was read before anyone asked`);
+    if (!asked.has(owner)) throw new Error(`${owner} was never read`);
+  }
+  await expectThat(app, "listSummary", line,
+    "No positions. Public accounts read: 4. Private accounts left out: 1. This app doesn't support them.");
+});
+
+test("list: a wallet that lists no accounts", async (app) => {
+  // lez_core always has an account in a new wallet, so this puts the reply in place by hand.
+  await on(app, "walletPositions", `accounts = { state: "ok", owners: [], publicCount: 0, privateCount: 0 }`);
+  await expectThat(app, "listSummary", line,
+    "The wallet lists no public accounts. It answers the same when it can't read them.");
+});
+
+test("list: state and ratio of each position, and choosing one opens it", async (app) => {
+  const owners = await list(app);
+  accounts[owners[0]] = accounts[recording.owners.belowMinimum];
+  accounts[owners[2]] = accounts[recording.owners.healthy];
+  await list(app);
+  await expectThat(app, "walletPositions", listed, JSON.stringify([
+    [owners[0], cardsFor("belowMinimum").ratioCard], [owners[2], cardsFor("healthy").ratioCard]]));
+  await expectThat(app, "listedPosition", "subtitle", "Below the minimum");
+  await expectThat(app, "listSummary", `text.startsWith("Positions found: 2. Public accounts read: 4.")`, true);
+  await on(app, "listedPosition", "clicked()");
+  await expectCards(app, cardsFor("belowMinimum"));
+  await expectThat(app, "positionOwner", line, owners[0]);
+  await expectThat(app, "ownerField", "text", owners[0]);
+  await expectThat(app, "walletPositions", "found.length", 2);
+});
+
+test("list: a failed read is never an account without a position", async (app) => {
+  accounts = JSON.parse(pristine);
+  const owners = await list(app);
+  unreadable = owners[1];
+  await list(app);
+  await expectThat(app, "listSummary", `text.startsWith("Reads that failed: 1. Those accounts may have a position.")`, true);
+  await expectThat(app, "unreadAccount", `title + ": " + subtitle`, `${owners[1]}: Couldn't be read. It may have a position.`);
+  accounts[owners[0]] = accounts[recording.owners.healthy];
+  await list(app);
+  await expectThat(app, "listSummary",
+    `text.startsWith("Positions found: 1. Public accounts read: 3. Reads that failed: 1.")`, true);
+  accounts = JSON.parse(pristine);
+  unreadable = "";
+});
+
+test("list: many accounts, and says where it stops", async (app) => {
+  await addAccounts(app, 20);
+  const owners = await list(app);
+  if (owners.length !== 20) throw new Error(`accounts read: ${owners.length}`);
+  await expectThat(app, "listSummary", `text.includes("The wallet has 24 public accounts, and only the first 20 are read.")`, true);
+  await on(app, "refreshButton", "clicked()");
+  await expectThat(app, "listSummary", line, HIDDEN);
+});
+
 test("invalid address: an error on the field and no figures", async (app) => {
   await show(app, "not-an-address");
   await expectThat(app, "stablecoinPosition", "position.state", "invalid_owner");
@@ -255,6 +370,19 @@ test("stale price: says how old and what the limit is", async (app) => {
   await on(app, "refreshButton", "clicked()");
   await expectThat(app, "priceNotice", title, "Stale market price");
   await expectThat(app, "priceNotice", `message.startsWith("The last market price is 3 days old. The protocol accepts prices up to 24 hours old.")`, true);
+  await expectThat(app, "marketPriceCard", "caption", "3 days old");
+});
+
+test("falling redemption price: the yearly rate says so", async (app) => {
+  // 2e-12 a millisecond downwards. The rate follows the price, after the engine's parameters
+  // and fee state. read_position.py's yearly_change() gives -0.0611.
+  const rate = 10n ** 27n - 2n * 10n ** 15n;
+  editState(recording.engine, recording.stablecoinProgram, (bytes) => {
+    for (let i = 0; i < 16; i++) bytes[1 + 7 * 32 + 4 * 16 + 2 * 8 + 1 + 2 * 16 + 40 + 16 + i] = Number((rate >> BigInt(8 * i)) & 0xffn);
+  });
+  await on(app, "refreshButton", "clicked()");
+  await expectCards(app, { redemptionRateCard: "6.11%" });
+  await expectThat(app, "redemptionRateCard", "caption", "Fall per year, estimated");
 });
 
 test("chain clock far ahead of this computer: says so", async (app) => {

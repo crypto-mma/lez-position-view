@@ -1,7 +1,8 @@
 pragma Singleton
 import QtQml
 
-// Durations and chain times in words. These are milliseconds, not amounts or rates.
+// Durations and chain times in words, which are milliseconds and not amounts or rates, and a
+// position's state in a few words.
 QtObject {
     // A chain clock further than this from the computer's is called out.
     readonly property int clockToleranceMs: 10 * 60 * 1000
@@ -15,6 +16,16 @@ QtObject {
         if (seconds < 48 * 3600)
             return qsTr("%1 hours").arg(Math.floor(seconds / 3600));
         return qsTr("%1 days").arg(Math.floor(seconds / 86400));
+    }
+
+    function standing(position) {
+        if (position.tooLarge)
+            return qsTr("Required collateral too large to calculate");
+        if (position.debtFree)
+            return qsTr("No debt");
+        if (position.margin.raw === "0")
+            return qsTr("Exactly at the minimum");
+        return position.safe ? qsTr("Above the minimum") : qsTr("Below the minimum");
     }
 
     function asOf(time) {

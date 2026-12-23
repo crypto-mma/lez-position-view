@@ -5,7 +5,8 @@ import Logos.Theme
 import Logos.Controls
 import Logos.Layouts
 
-// One screen: the position of one owner, and the protocol state it depends on.
+// One screen: the positions of the open wallet, the position of one owner, and the protocol
+// state it depends on.
 // The backend does all the maths; this file chooses words and layout. A failed
 // read replaces what was shown, so no old figure is left looking current.
 Rectangle {
@@ -31,32 +32,23 @@ Rectangle {
 
     color: Theme.palette.background
 
-    QtObject {
-        id: d
+    Reads { id: reads }
 
-        // Replies to a superseded read are dropped.
-        property int turn: 0
-
-        function call(pending, turn, deliver) {
-            logos.watch(pending, reply => {
-                if (turn === d.turn)
-                    deliver(reply);
-            }, error => {
-                if (turn === d.turn)
-                    deliver({ state: "read_failed", code: String(error) });
-            });
-        }
+    // Everything again, except the list: that is read only when asked for.
+    function refresh() {
+        walletPositions.forget();
+        read();
     }
 
     // Reads the protocol first: without it a position has nothing to be measured against.
-    function refresh() {
+    function read() {
         if (!ready)
             return;
-        const turn = ++d.turn;
+        const turn = ++reads.turn;
         const reader = owner;
         protocol = { state: "loading" };
         position = { state: reader === "" ? "idle" : "loading" };
-        d.call(backend.readProtocol(), turn, reply => {
+        reads.call(backend.readProtocol(), turn, reply => {
             protocol = reply;
             if (reader === "")
                 return;
@@ -64,7 +56,8 @@ Rectangle {
                 position = { state: "idle" };
                 return;
             }
-            d.call(backend.readPosition(reader), turn, reply => position = reply);
+            reads.call(backend.readPosition(reader, reply.yearlyFee.raw, reply.redemptionRate.raw), turn,
+                reply => position = reply);
         });
     }
 
@@ -72,22 +65,18 @@ Rectangle {
         // First, or the last owner's figures would count as this one's until the read starts.
         position = { state: "loading" };
         owner = ownerId;
-        refresh();
+        read();
     }
 
     Connections {
         target: logos
         function onViewModuleReadyChanged(name, isReady) {
-            if (name !== root.moduleName)
-                return;
-            root.ready = isReady && root.backend !== null;
-            root.refresh();
+            if (name === root.moduleName)
+                root.ready = isReady && root.backend !== null;
         }
     }
-    Component.onCompleted: {
-        root.ready = root.backend !== null && logos.isViewModuleReady(root.moduleName);
-        root.refresh();
-    }
+    Component.onCompleted: root.ready = root.backend !== null && logos.isViewModuleReady(root.moduleName)
+    onReadyChanged: refresh()
 
     LogosScrollView {
         id: scroll
@@ -159,6 +148,20 @@ Rectangle {
                             enabled: root.ready && !root.reading && root.typedOwner !== ""
                             onClicked: if (enabled) root.show(root.typedOwner)
                         }
+                    }
+                }
+
+                WalletPositions {
+                    id: walletPositions
+                    objectName: "walletPositions"
+                    Layout.fillWidth: true
+                    backend: root.backend
+                    ready: root.ready && !root.reading
+                    protocol: root.protocol
+                    owner: root.owner
+                    onChosen: owner => {
+                        ownerField.text = owner;
+                        root.show(owner);
                     }
                 }
 

@@ -16,12 +16,17 @@ namespace screen_model {
 
 QVariantMap failure(const QString& state, const QString& code = {});
 
-// state "ok", redemptionPrice, minimumRatio, yearlyFee, frozen, time, rateSetAt
-QVariantMap protocol(const QVariantMap& globals, const QVariantMap& parameters, qint64 nowMs);
+// state "ok", redemptionPrice, redemptionRate, minimumRatio, yearlyFee, frozen,
+// priceLimitMs (how old a market price may be), time, rateSetAt. redemptionRate and
+// yearlyFee are our own estimates: `text` is the change over a year, `raw` is the module's
+// rate per millisecond, and `direction` is 1 for growth, -1 for decline, else 0.
+QVariantMap protocol(const QVariantMap& globals, const QVariantMap& parameters,
+                     const QVariantMap& priceState, qint64 nowMs);
 
-// The market price that steers the redemption price. state: "fresh", "stale"
-// (with ageMs and limitMs), "future", "zero", "missing", "unknown" (the module
-// cannot decode this feed), "read_failed" (with code).
+// The market price that steers the redemption price. state: "fresh" (with
+// marketPrice), "stale" (with marketPrice, ageMs and limitMs), "future", "zero",
+// "missing", "unknown" (the module cannot decode this feed), "read_failed" (with
+// code). The module gives an age only when the price is stale.
 QVariantMap priceFeed(const QString& error, const QVariantMap& quote);
 
 // state "ok", safe, debtFree, tooLarge, collateral, debt, required, margin,
@@ -29,5 +34,13 @@ QVariantMap priceFeed(const QString& error, const QVariantMap& quote);
 // above the minimum when safe, else what is missing. With debt there is also `ratio`.
 // When safe there is also used { text, permille }, the share of the collateral needed.
 QVariantMap position(const QVariantMap& health, qint64 nowMs);
+
+// Our own estimate of the same position if both rates stay as they are and someone updates
+// the protocol at least every 7 days, the most that the program counts for one update.
+// horizons: { days, ratio } for 1, 7, 30 and 90 days. minimumAfterMs: when the collateral no
+// longer exceeds what the debt needs; missing if that takes more than 90 days. Rounds
+// against the owner. Empty without debt, or when the rates are too large to follow.
+QVariantMap estimate(const QVariantMap& health, const QString& feePerMillisecond,
+                     const QString& redemptionRatePerMillisecond);
 
 } // namespace screen_model

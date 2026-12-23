@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QVariantList>
 #include <QVariantMap>
 
 struct LogosModules;
@@ -23,6 +24,7 @@ public:
     Reply programInfo();
     Reply protocolParameters();
     Reply currentGlobalState();
+    Reply redemptionPriceState();
     Reply redemptionRateUpdateQuote();
     Reply positionHealth(const QString& ownerId);
     Reply positionAccount(const QString& ownerId);
@@ -30,6 +32,10 @@ public:
     // lez_core
     QString sequencerAddress();
     bool walletOpen();
+    // { account_id, is_public } for each account of the open wallet. Empty when
+    // there is none, and also when lez_core can't tell.
+    QVariantList walletAccounts();
+    QString base58(const QString& accountIdHex);
 
 private:
     LogosModules& m_modules;

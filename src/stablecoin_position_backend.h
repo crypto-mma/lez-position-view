@@ -10,7 +10,9 @@ class StablecoinPositionBackend : public StablecoinPositionSimpleSource,
 {
 public:
     QVariantMap readProtocol() override;
-    QVariantMap readPosition(QString ownerId) override;
+    QVariantMap readPosition(QString ownerId, QString feePerMillisecond,
+                             QString redemptionRatePerMillisecond) override;
+    QVariantMap walletAccounts() override;
 
 private:
     QVariantMap describeFailure(ModuleAdapter& adapter, const QString& error);
