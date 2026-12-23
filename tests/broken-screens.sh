@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Break the screen on purpose, one way at a time, and check that the UI tests notice.
+#
+#   scripts/test-ui.sh --broken
+#
+# Runs in the container that scripts/test-ui.sh starts. "$@" is the command that runs the UI tests.
+set -uo pipefail
+
+tests=("$@")
+missed=0
+
+broken() { # broken <what> <file> <text> <replacement> <the test that has to fail>
+  local source
+  source="$(cat "src/qml/$2")"
+  if [[ "$source" != *"$3"* ]]; then
+    echo "MISSED: $1 ($2 no longer has the text to break)"
+    missed=1
+    return
+  fi
+  rm -rf /tmp/broken && cp -r src/qml /tmp/broken
+  printf '%s\n' "${source/"$3"/"$4"}" >"/tmp/broken/$2"
+  "${tests[@]}" --qml-source stablecoin_position=/tmp/broken >/tmp/broken.log 2>&1
+  if grep -aF "$5" /tmp/broken.log | grep -aq "✗"; then
+    echo "noticed: $1"
+  else
+    echo "MISSED: $1"
+    grep -aE "✓|✗|passed|rror" /tmp/broken.log | tail -20
+    missed=1
+  fi
+}
+
+broken "the verdict is the wrong way round" PositionSection.qml \
+  'safe ? qsTr("Safe") : qsTr("Not safe")' 'safe ? qsTr("Not safe") : qsTr("Safe")' \
+  "position below the minimum"
+broken "the debt is shown as the required collateral" PositionSection.qml \
+  'root.position.required?.text' 'root.position.debt?.text' "healthy position"
+broken "a missing position looks like a failed read" PositionSection.qml \
+  'case "not_found": return qsTr("Position not found");' '' "position not found"
+broken "a missing program is not reported" Main.qml \
+  'visible: root.protocol.state !== "ok"' 'visible: false' "no program configured"
+broken "the page doesn't load" Main.qml 'import QtQuick.Layouts' '' "no program configured"
+exit "$missed"

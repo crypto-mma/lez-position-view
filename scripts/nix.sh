@@ -31,7 +31,7 @@ sources() {
 }
 
 # The command's own output goes to stderr, so stdout can carry the results.
-sources | docker run --rm -i -v "$volume:/nix" -e NIX_CONFIG="$nix_config" \
+sources | docker run --rm -i --name "logosview-build-$$" -v "$volume:/nix" -e NIX_CONFIG="$nix_config" \
   -e LOGOS_BASECAMP -e LOGOS_TEST_TIMEOUT "$image" sh -c '
     mkdir -p /src /out && tar -x -f - -C /src && cd /src && { "$@"; } >&2 && tar -c -f - -C /out .
   ' sh "$@" | if [ -n "$out" ]; then tar -x -f - -C "$out"; else cat >/dev/null; fi

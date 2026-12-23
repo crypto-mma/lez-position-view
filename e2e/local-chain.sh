@@ -4,10 +4,18 @@
 #
 #   LEZ_DIR=<LEZ checkout> LEZ_PROGRAMS_DIR=<lez-programs checkout> e2e/local-chain.sh <out dir>
 #
-# Needs sequencer_service and wallet built in LEZ_DIR (or SEQUENCER_BIN and WALLET_BIN), and
-# spel, cargo, jq and python3 on PATH. The versions are in the README. The sequencer runs in
-# RISC Zero dev mode, so proofs are faked. Everything stays in <out dir>, including the wallet
-# (password "e2e", LEZ's public debug key). When ready it writes <out dir>/chain.json.
+# Needs cargo, jq and python3 on PATH, and three programs built from source (versions in the
+# README):
+#   in LEZ_DIR:  cargo build --release --locked --features standalone,prove -p sequencer_service
+#                cargo build --release --locked -p wallet
+#   in SPEL's spel-cli, and put it on PATH:
+#                cargo build --release --locked --features risc0-zkvm/prove
+# The "prove" features run programs in-process. Without them RISC Zero's r0vm is needed, which
+# has no Linux arm64 release. SEQUENCER_BIN and WALLET_BIN override where the first two are.
+#
+# The sequencer runs in RISC Zero dev mode, so proofs are faked. Everything stays in <out dir>,
+# including the wallet (password "e2e", LEZ's public debug key). When ready it writes
+# <out dir>/chain.json.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
