@@ -28,14 +28,16 @@ It covers parts of two of the request's eleven technical points:
 - **The risk of a position (point 8)**: its ratio, the minimum and the margin between them. There
   is no warning level of your own to set.
 
-It does **not** cover the rest:
+It does **not** cover the rest. Among other things, it lacks:
 
 - opening a position, adding or withdrawing collateral, borrowing, repaying and closing
+- turning off the actions that the program would reject, a trial run of a transaction before it is
+  sent, and a report when one fails
 - listing the positions in your wallet, or recovering them from its seed
 - a preview before an action, or how the ratio will change over time
 - what happened to a liquidated position
 - private accounts, which the request wants as the default
-- a module catalogue to install from, designs and a privacy document
+- a module catalogue to install from, designs, a log of design decisions and a privacy document
 
 ## What it shows
 
@@ -77,16 +79,12 @@ Builds of the same commit with two separate Nix stores gave identical files.
 
 | Platform | State |
 |---|---|
-| Linux arm64 | built and tested |
-| Linux x86-64 | **untested**: never built |
+| Linux arm64 | built, tested, and checked by hand |
+| Linux x86-64 | not checked by hand; the Tests workflow says whether the tests pass |
 | macOS arm64 | **untested**: never built |
 
-`.github/workflows` has two GitHub workflows, and neither has run yet. `tests.yml` runs the unit
-and UI tests on Linux arm64 and x86-64, for each pull request and each push to `main`.
-`packages.yml` builds both packages for all three platforms: this app's with Logos's
-[logos-modules-release-action](https://github.com/logos-co/logos-modules-release-action), and
-`stablecoin_module`'s with the same runners and steps. It starts only by hand and publishes
-nothing.
+The Tests workflow (`.github/workflows/tests.yml`) runs the unit and UI tests on Linux arm64 and
+x86-64 for each pull request and each push to `main`. The repository's Actions tab has the results.
 
 ## Install
 
@@ -101,12 +99,12 @@ For Basecamp 0.4.2 on Linux:
    ```sh
    STABLECOIN_PROGRAM_ID=6nAHoNcC2DJhWKXe8zSx7uZHiM2XmavNN4jZPTE43d8X \
    TWAP_ORACLE_PROGRAM_ID=8fLumb9URzazXdU4ytRzCcgzyZD9pecB36QgxwLyMqd9 \
-   ./LogosBasecamp.AppImage
+   ./LogosBasecamp-Desktop-v0.4.2-12e350-aarch64.AppImage
    ```
 
-   Those are the public testnet programs that lez-programs lists in its `DEPLOYMENTS.md`.
-   Without `TWAP_ORACLE_PROGRAM_ID` the app can't tell whether the market price is stale, and
-   says so.
+   On x86-64 the file name ends in `x86_64.AppImage`. The two addresses are the public testnet
+   programs that lez-programs lists in its `DEPLOYMENTS.md`. Without `TWAP_ORACLE_PROGRAM_ID` the
+   app can't tell whether the market price is stale, and says so.
 3. Open a wallet in the wallet app. Reads go through it, and its network is the network you
    read. Any wallet will do, including a new empty one.
 4. Open **Stablecoin Position** and enter an owner address.
@@ -204,7 +202,7 @@ On 2026-12-23, with the published Basecamp 0.4.2 AppImage (Linux arm64) and an e
 - The page names the sequencer in the wallet's settings. If a wallet app runs `lez_core`'s built-in
   sequencer instead, the reads come from that one and the name is wrong. This is from reading the
   source, not from a test.
-- Tested on Linux arm64 only.
+- Checked by hand on Linux arm64 only.
 - The light theme was checked with `tests/light-theme.json`, because Basecamp 0.4.2 ships only a
   dark one.
 - The packages are unsigned, and nobody has audited this code.
@@ -219,11 +217,12 @@ the page with Basecamp's own controls.
 `currentGlobalState` has no minimum ratio, fee or frozen flag, so those three come from
 `protocolParameters`. The stale price check comes from `redemptionRateUpdateQuote`.
 
-`CMakeLists.txt`, `metadata.json` and the ready check in `Main.qml` start from
-logos-module-builder's `ui-qml-backend` template (MIT or Apache-2.0). No other source file was
-copied. The page layout follows lez-programs' `apps/token`,
-the test for an open wallet follows its `apps/shared/wallet`, and the manifest in
-`tests/wallet-opener` follows Basecamp's standalone test fixture.
+`CMakeLists.txt`, `metadata.json`, `flake.nix`, the class header
+`src/stablecoin_position_backend.h` and the frame of `Main.qml` (ready check, scroll view and page
+header) start from logos-module-builder's `ui-qml-backend` template. The two JSON files in
+`tests/wallet-opener` start from Basecamp's standalone test fixture. Both sources are under MIT or
+Apache-2.0. Nothing else was copied. The page layout follows lez-programs' `apps/token`, and the
+test for an open wallet follows its `apps/shared/wallet`.
 
 ## License
 
