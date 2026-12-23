@@ -1,0 +1,5 @@
+/dist/
+/result*
+/.work/
+/tests/screenshots/
+__pycache__/

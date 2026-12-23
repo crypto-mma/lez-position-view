@@ -1,0 +1,10 @@
+{
+  "name": "wallet_opener",
+  "display_name": "Wallet Opener",
+  "version": "1.0.0",
+  "description": "Test artifact, not a real app: makes a throwaway LEZ wallet",
+  "type": "ui_qml",
+  "view": "Main.qml",
+  "dependencies": ["lez_core"],
+  "category": "testing"
+}

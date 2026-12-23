@@ -1,0 +1,7 @@
+// What the screen can ask for. Both calls only read. Every amount and rate in a
+// reply is a decimal string; see screen_model.h for the fields.
+class StablecoinPosition
+{
+    SLOT(QVariantMap readProtocol())
+    SLOT(QVariantMap readPosition(QString ownerId))
+}
