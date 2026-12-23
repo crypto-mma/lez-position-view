@@ -34,8 +34,8 @@ This runs Nix in a pinned container and writes three files to `dist/`: `stableco
 doesn't have) and `SHA256SUMS`. `flake.lock` pins every input. The packages run on the machine
 type that Docker runs: on an Apple silicon Mac that is Linux arm64, not macOS.
 
-On a 14-core Apple silicon Mac the first build took 568 seconds and a rebuild after a source
-change took 92 seconds. Two builds of the same commit gave identical files.
+On a 14-core Apple silicon Mac the first build took 568 seconds and a rebuild took 60 seconds.
+Builds of the same commit with two separate Nix stores gave identical files.
 
 ## Install
 
