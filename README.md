@@ -4,26 +4,61 @@ A read-only app for [Logos Basecamp](https://github.com/logos-co/logos-basecamp)
 owner address, and it shows that owner's stablecoin position on the Logos Execution Zone (LEZ).
 It sends no transactions and signs nothing.
 
-![A position above the minimum](docs/healthy.png)
+![A position on the public testnet, above the minimum, with a warning about the market price](docs/testnet.png)
+
+This is a real read of the public testnet on 2026-12-23, in the published Basecamp 0.4.2. The
+market price there was 18 days old, and the app says so.
+
+A position is collateral that someone locked in the stablecoin program to borrow stablecoins
+against it. The program sets a minimum ratio of collateral to debt. The debt grows with a fee, so
+a position can fall below the minimum although its owner does nothing.
+
+## What this covers
+
+Logos publishes requests for software it would like to see built. One of them,
+[RFP-033](https://github.com/logos-co/rfp/blob/master/RFPs/RFP-033-stablecoin-ui.md), asks for a
+complete app to manage these positions. This repository is a small, read-only part of that. It is
+an independent project: Logos hasn't commissioned or approved it.
+
+It covers parts of two of the request's eleven technical points:
+
+- **The protocol's state (point 5)**: redemption price, stability fee, minimum ratio, whether the
+  protocol is frozen, and a warning when the market price is stale. It doesn't show the market
+  price itself or the redemption rate.
+- **The risk of a position (point 8)**: its ratio, the minimum and the margin between them. There
+  is no warning level of your own to set.
+
+It does **not** cover the rest:
+
+- opening a position, adding or withdrawing collateral, borrowing, repaying and closing
+- listing the positions in your wallet, or recovering them from its seed
+- a preview before an action, or how the ratio will change over time
+- what happened to a liquidated position
+- private accounts, which the request wants as the default
+- a module catalogue to install from, designs and a privacy document
 
 ## What it shows
 
-- **The position**: collateral, projected debt (with the fee so far), required collateral, the
-  collateral ratio, and whether the position is safe. The margin is in words: how much is to
-  spare, or how much is missing.
+- **The owner**: whose position it is, above the figures. The figures disappear as soon as the
+  address in the field is a different one, until you press **Show position**.
+- **The position**: collateral, projected debt (with the stability fee), required collateral, the
+  collateral ratio, and whether the position is above, exactly at or below the minimum. The margin
+  is in words: how much is to spare, or how much is missing. The minimum is the only line the
+  protocol draws, so the app doesn't call a position safe.
 - **The protocol**: redemption price, minimum ratio, stability fee, and whether it is frozen.
-- **The time**: every figure is dated by the chain's own clock, and the page names the sequencer
-  it read from.
+- **The time**: every figure is dated by the chain's own clock. The page warns when that clock is
+  more than 10 minutes from your computer's, and names the wallet's sequencer.
 - **Exact values**: the integers behind the rounded figures, to copy.
 
-When something is wrong the app says what, and shows no figures: no program configured, a program
-address that can't be used, wallet not open, protocol not initialized, position not found, invalid
-address, failed read. A stale market price is a notice above the position, because the position
-can still be read.
+When something is wrong the app says what, and shows no position figures: no program configured, a
+program address that can't be used, wallet not open, protocol not initialized, position not found,
+invalid address, failed read. A stale market price is a notice above the position, because the
+position can still be read.
 
 ## Build
 
-You need Docker and git. Nothing is installed on your machine.
+You need Docker and git. Nothing is installed on your machine itself. The build and the tests
+leave a Docker volume of about 10 GB, which `docker volume rm logosview-nix` removes.
 
 ```sh
 scripts/build.sh
@@ -32,10 +67,26 @@ scripts/build.sh
 This runs Nix in a pinned container and writes three files to `dist/`: `stablecoin_position.lgx`
 (this app), `stablecoin_module.lgx` (the module it reads through, which Basecamp's catalogue
 doesn't have) and `SHA256SUMS`. `flake.lock` pins every input. The packages run on the machine
-type that Docker runs: on an Apple silicon Mac that is Linux arm64, not macOS.
+type that Docker runs: on an Apple silicon Mac that is Linux arm64, not macOS. They contain other
+people's code without its notices, so read [THIRD_PARTY.md](THIRD_PARTY.md) before you pass them on.
 
 On a 14-core Apple silicon Mac the first build took 568 seconds and a rebuild took 60 seconds.
 Builds of the same commit with two separate Nix stores gave identical files.
+
+### Platforms
+
+| Platform | State |
+|---|---|
+| Linux arm64 | built and tested |
+| Linux x86-64 | **untested**: never built |
+| macOS arm64 | **untested**: never built |
+
+`.github/workflows` has two GitHub workflows, and neither has run yet. `tests.yml` runs the unit
+and UI tests on Linux arm64 and x86-64, for each pull request and each push to `main`.
+`packages.yml` builds both packages for all three platforms: this app's with Logos's
+[logos-modules-release-action](https://github.com/logos-co/logos-modules-release-action), and
+`stablecoin_module`'s with the same runners and steps. It starts only by hand and publishes
+nothing.
 
 ## Install
 
@@ -69,8 +120,9 @@ scripts/test-ui.sh                                 # the app in Basecamp, headle
 
 The UI tests start Basecamp 0.4.2 from source with this app, the real `lez_core` and the real
 `stablecoin_module`. Only the sequencer is replaced: a small server plays back what a local chain
-answered (`tests/fixtures/local-chain.json`). They cover a healthy position, one below the
-minimum, no position, no program configured, wallet not open, an invalid address, a stale price, a
+answered (`tests/fixtures/local-chain.json`). They cover a position above the minimum, one below it
+and one exactly at it, another address typed over a position on screen, no position, no program
+configured, wallet not open, an invalid address, a stale price, a chain clock in the future, a
 frozen protocol and a failed read. The expected figures come from `e2e/read_position.py`, which
 decodes the raw accounts itself and shares no code with the app.
 
@@ -78,7 +130,7 @@ decodes the raw accounts itself and shares no code with the app.
 scripts/test-ui.sh --broken
 ```
 
-This breaks a copy of the screen in five ways, one at a time, and checks that the tests notice
+This breaks a copy of the screen in nine ways, one at a time, and checks that the tests notice
 each one.
 
 ### Against a local chain
@@ -89,9 +141,19 @@ and `spel` built from source; its header says how. The program files are downloa
 public testnet and checked against the ImageIDs in lez-programs' `DEPLOYMENTS.md`. The sequencer
 runs in RISC Zero's dev mode, so its proofs are fake.
 
+`python3 e2e/record.py <out dir>/chain.json tests/fixtures/local-chain.json` records its answers
+for the UI tests.
+
+### Against the public testnet
+
+This reads the position in the screenshot at the top without the app or `stablecoin_module`. It
+needs only Python 3:
+
 ```sh
-python3 e2e/read_position.py --rpc <url> --program <id> --engine <id> --owner <id>
-python3 e2e/record.py <out dir>/chain.json tests/fixtures/local-chain.json
+python3 e2e/read_position.py --rpc https://testnet.lez.logos.co/ \
+  --program 6nAHoNcC2DJhWKXe8zSx7uZHiM2XmavNN4jZPTE43d8X \
+  --engine HumR7fcrcb9K8g4GrvDxARkiFJhL8QtvSfJSFUhoe5N3 \
+  --owner HwtLBVZ5AZZ4EG2poVL6VjhtxEK7NvF7CEvTvbxjDR5d
 ```
 
 ### What was checked by hand
@@ -99,12 +161,14 @@ python3 e2e/record.py <out dir>/chain.json tests/fixtures/local-chain.json
 On 2026-12-23, with the published Basecamp 0.4.2 AppImage (Linux arm64) and an empty profile:
 
 - It installed the packages that `scripts/build.sh` made and opened the screen
-  ([dialog](docs/install.png), [log](docs/basecamp-0.4.2.log)).
-- On the local chain, both positions matched `e2e/read_position.py` to the last digit
-  ([screen](docs/healthy-exact-values.png), [independent read](docs/healthy-independent-read.json)).
-  The [position below the minimum](docs/below-minimum.png) is shown as not safe.
-- On the public testnet, the position of owner `HwtLBVZ5AZZ4EG2poVL6VjhtxEK7NvF7CEvTvbxjDR5d`
-  matched too. The app also reported that the testnet's market price was 18 days old.
+  ([dialog](docs/install.png), [excerpt of the log](docs/basecamp-0.4.2.log)).
+- On the public testnet, the position in the screenshot at the top matched `e2e/read_position.py`
+  to the last digit ([screen](docs/testnet-exact-values.png),
+  [independent read](docs/testnet-independent-read.json)).
+- On the local chain, both positions matched too: one [above the minimum](docs/healthy.png)
+  ([exact values](docs/healthy-exact-values.png),
+  [independent read](docs/healthy-independent-read.json)) and one
+  [below it](docs/below-minimum.png).
 - The [light theme](docs/light.png) and a 620-pixel-wide window.
 
 ## Versions
@@ -124,15 +188,23 @@ On 2026-12-23, with the published Basecamp 0.4.2 AppImage (Linux arm64) and an e
 - It reads one position at a time, and only if you know the owner's address. It keeps no history
   and doesn't refresh by itself.
 - It can't open, change or close a position.
+- Public accounts only. `stablecoin_module` 0.3.0 reads no private accounts, and the program has no
+  private positions yet.
 - The program address comes from an environment variable, because that is the only way
   `stablecoin_module` 0.3.0 takes it. The app can't change it.
 - It can't open a wallet. You need another app for that.
 - Amounts assume 18 decimals, for both tokens. The token program doesn't record decimals. The
   exact integers are always available.
 - The stability fee per year is the per-millisecond rate compounded over 365 days, rounded.
-- For one projection the program charges at most seven days of fees. If nobody has touched the
-  protocol for longer, the debt shown is what the program would charge now, not the full time.
-- Tested on Linux arm64 only. The macOS and Linux x86-64 builds have not been tried.
+- For one projection the program counts at most seven days, for the fee and for the redemption
+  price. If nobody has updated the protocol for longer, the figures are what the program would use
+  now, not the full time.
+- A sequencer that accepts the connection and never answers keeps the page waiting for about 40
+  seconds. You can't cancel that.
+- The page names the sequencer in the wallet's settings. If a wallet app runs `lez_core`'s built-in
+  sequencer instead, the reads come from that one and the name is wrong. This is from reading the
+  source, not from a test.
+- Tested on Linux arm64 only.
 - The light theme was checked with `tests/light-theme.json`, because Basecamp 0.4.2 ships only a
   dark one.
 - The packages are unsigned, and nobody has audited this code.
@@ -147,10 +219,13 @@ the page with Basecamp's own controls.
 `currentGlobalState` has no minimum ratio, fee or frozen flag, so those three come from
 `protocolParameters`. The stale price check comes from `redemptionRateUpdateQuote`.
 
-No source file was copied from another project. The page layout follows lez-programs' `apps/token`,
+`CMakeLists.txt`, `metadata.json` and the ready check in `Main.qml` start from
+logos-module-builder's `ui-qml-backend` template (MIT or Apache-2.0). No other source file was
+copied. The page layout follows lez-programs' `apps/token`,
 the test for an open wallet follows its `apps/shared/wallet`, and the manifest in
 `tests/wallet-opener` follows Basecamp's standalone test fixture.
 
 ## License
 
-[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your choice.
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your choice. [THIRD_PARTY.md](THIRD_PARTY.md) lists the
+code of others, here and in the built packages.
