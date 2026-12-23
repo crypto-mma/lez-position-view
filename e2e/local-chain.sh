@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Start a throwaway local LEZ chain with the stablecoin program on it and two positions:
-# one well above the minimum ratio and one below it. Runs until stopped (Ctrl-C or kill).
+# Start a throwaway local LEZ chain with the stablecoin program on it and three positions: one
+# well above the minimum ratio, one just above it and one below it. The market price is about
+# 0.9375, so the program sets a rising redemption price. Runs until stopped (Ctrl-C or kill).
 #
 #   LEZ_DIR=<LEZ checkout> LEZ_PROGRAMS_DIR=<lez-programs checkout> e2e/local-chain.sh <out dir>
 #
@@ -55,7 +56,11 @@ collateral="$(account collateral-holding)"
 
 manifest="$out/deployment.json"
 chain_log "Deploying the token, oracle and stablecoin programs..."
+# 0.9375 in Q64.64, which the oracle rounds to its own steps, and a gain that turns the gap to 1
+# into 2e-12 per millisecond, 6.5% a year.
 chain_step deploy env REPO_ROOT="$LEZ_PROGRAMS_DIR" STABLECOIN_MANIFEST_OUT="$manifest" \
+  STABLECOIN_ORACLE_INITIAL_PRICE=17293822569102704640 \
+  STABLECOIN_PROPORTIONAL_GAIN=32000000000000000 \
   STABLECOIN_BIN="$out/programs/stablecoin.bin" TWAP_BIN="$out/programs/twap_oracle.bin" \
   TOKEN_BIN="$out/programs/token.bin" FEE_PAYER="$FEE_PAYER" STABLECOIN_ADMIN="$admin" \
   STABLECOIN_ORACLE_SOURCE="$oracle_source" COLLATERAL_DEFINITION="$collateral_def" \
@@ -69,6 +74,8 @@ engine="$(field engine)"
 stablecoin_def="$(field stablecoinDefinition)"
 surplus="$(field surplusHolding)"
 clock="$(field clock)"
+twap="$(field twapOracleProgramId)"
+oracle="$(field marketPriceOracle)"
 
 vault_of() { # vault_of <owner>: the account that holds that position's collateral
   (cd "$LEZ_PROGRAMS_DIR" && RISC0_SKIP_BUILD=1 cargo run -q -p stablecoin_program \
@@ -102,19 +109,24 @@ open_position() { # open_position <label> <collateral> <debt>: echoes the owner
   echo "$owner"
 }
 healthy="$(open_position healthy-owner 600 200)" # 300%
+close="$(open_position close-owner 51 25)"       # 204%
 low="$(open_position low-owner 320 200)"         # 160%
 
-# Raising the minimum from 150% to 200% leaves the second position below it.
+# Raising the minimum from 150% to 200% leaves the last position below it.
 send raise-minimum stablecoin "$stablecoin" --root "$admin" --signer "$admin" \
   --no-auto-actors --actor "$engine@$stablecoin" \
   -- set-minimum-collateralization-ratio --new-ratio 2000000000000000000000000000
 
+send update-rate stablecoin "$stablecoin" --root "$engine" --no-auto-actors --actor "$clock" \
+  --actor "$oracle@$twap" -- update-redemption-rate
+
 jq -n --arg rpc "http://127.0.0.1:3040" --arg stablecoin "$stablecoin" \
-  --arg twap "$(field twapOracleProgramId)" --arg engine "$engine" \
-  --arg oracle "$(field marketPriceOracle)" --arg healthy "$healthy" --arg low "$low" \
-  --arg missing "$borrowed" --arg admin "$admin" --arg wallet "$LEE_WALLET_HOME_DIR" \
+  --arg twap "$twap" --arg engine "$engine" --arg oracle "$oracle" --arg healthy "$healthy" \
+  --arg close "$close" --arg low "$low" --arg missing "$borrowed" --arg admin "$admin" \
+  --arg wallet "$LEE_WALLET_HOME_DIR" \
   '{rpc: $rpc, stablecoinProgram: $stablecoin, twapOracleProgram: $twap, engine: $engine,
-    oracle: $oracle, owners: {healthy: $healthy, belowMinimum: $low, none: $missing},
+    oracle: $oracle,
+    owners: {healthy: $healthy, nearMinimum: $close, belowMinimum: $low, none: $missing},
     admin: $admin, wallet: $wallet}' >"$out/chain.json"
 chain_log "Ready: $out/chain.json"
 wait "$SEQ_PID"
