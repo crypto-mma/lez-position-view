@@ -128,7 +128,7 @@ decodes the raw accounts itself and shares no code with the app.
 scripts/test-ui.sh --broken
 ```
 
-This breaks a copy of the screen in nine ways, one at a time, and checks that the tests notice
+This breaks a copy of the screen in ten ways, one at a time, and checks that the tests notice
 each one.
 
 ### Against a local chain

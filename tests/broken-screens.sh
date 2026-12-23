@@ -35,6 +35,8 @@ broken "a position exactly at the minimum is called above it" PositionSection.qm
   'position.margin.raw === "0"' 'false' "position exactly at the minimum"
 broken "figures stay under another typed address" Main.qml \
   'position: root.shownPosition' 'position: root.position' "another address typed"
+broken "the next owner starts with the last owner's figures" Main.qml \
+  'position = { state: "loading" };' '' "the next owner"
 broken "the figures don't say whose they are" PositionSection.qml \
   'root.position.ownerId ?? ""' '""' "healthy position"
 broken "the debt is shown as the required collateral" PositionSection.qml \

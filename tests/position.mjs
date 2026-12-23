@@ -194,6 +194,21 @@ test("another address typed: no figures until it is read", async (app) => {
   await expectThat(app, "positionOwner", line, recording.owners.healthy);
 });
 
+test("the next owner: never the last owner's figures", async (app) => {
+  // show() runs in one go, so this sees each state the page could have drawn.
+  const states = await on(app, "stablecoinPosition", `(() => {
+    const seen = [];
+    const see = () => seen.push(shownPosition.state);
+    shownPositionChanged.connect(see);
+    ownerField.text = ${JSON.stringify(recording.owners.belowMinimum)};
+    show(ownerField.text);
+    shownPositionChanged.disconnect(see);
+    return seen.join(" ");
+  })()`);
+  if (!states.endsWith("loading") || states.includes("ok")) throw new Error(`states: ${states}`);
+  await expectCards(app, cardsFor("belowMinimum"));
+});
+
 test("position not found: names the owner and shows no figures", async (app) => {
   await show(app, recording.owners.none);
   await expectThat(app, "positionState", title, "Position not found");

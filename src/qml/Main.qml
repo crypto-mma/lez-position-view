@@ -69,6 +69,8 @@ Rectangle {
     }
 
     function show(ownerId) {
+        // First, or the last owner's figures would count as this one's until the read starts.
+        position = { state: "loading" };
         owner = ownerId;
         refresh();
     }

@@ -180,6 +180,11 @@ QVariantMap position(const QVariantMap& health, qint64 nowMs)
 
     const Int margin = safe ? collateral - required : required - collateral;
     const Round against = safe ? Round::Down : Round::Up;
+    // The requirement rounds up, unless that would show it above a collateral that covers it.
+    const Int shownStep = fixed_point::powerOfTen(TOKEN_DECIMALS - SHOWN_DECIMALS);
+    const bool roundsPast = safe
+        && fixed_point::divide(required, shownStep, Round::Up)
+            > fixed_point::divide(collateral, shownStep, Round::Down);
     QVariantMap result {
         { field("state"), field("ok") },
         { field("safe"), safe },
@@ -187,8 +192,7 @@ QVariantMap position(const QVariantMap& health, qint64 nowMs)
         { field("tooLarge"), tooLarge },
         { field("collateral"), amount(collateral, Round::Down) },
         { field("debt"), amount(debt, Round::Up) },
-        // Rounded up, except at the exact minimum, where equal amounts have to read the same.
-        { field("required"), amount(required, margin == 0 ? Round::Down : Round::Up) },
+        { field("required"), amount(required, roundsPast ? Round::Down : Round::Up) },
         { field("margin"), amount(margin, against) },
         { field("minimumRatio"), ratio(minimumRatio) },
         { field("redemptionPrice"), price(redemptionPrice) },

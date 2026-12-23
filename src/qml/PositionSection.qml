@@ -192,7 +192,7 @@ LogosFrame {
             LogosText {
                 objectName: "feeLimit"
                 Layout.fillWidth: true
-                text: qsTr("The program adds the fee for at most 7 days after its last update. The debt shown does the same.")
+                text: qsTr("The program adds the fee and moves the redemption price for at most 7 days after its last update. The figures shown do the same.")
                 color: Theme.palette.textSecondary
                 wrapMode: Text.Wrap
             }

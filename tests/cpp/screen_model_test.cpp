@@ -152,6 +152,24 @@ private slots:
         QCOMPARE(text(q, "required"), "400.000036");
     }
 
+    // A position above the minimum never shows a requirement larger than its collateral.
+    void justAboveTheMinimum()
+    {
+        const auto p = screen_model::position(
+            health("400000036002401620192", "400000036002401620191", "1" + RAY, "1" + RAY), 0);
+        QCOMPARE(p.value("safe"), true);
+        QCOMPARE(raw(p, "margin"), "1");
+        QCOMPARE(text(p, "collateral"), "400.000036");
+        QCOMPARE(text(p, "required"), "400.000036");
+        QCOMPARE(raw(p, "required"), "400000036002401620191");
+
+        // With room for it, the requirement still rounds up.
+        const auto q = screen_model::position(
+            health("400000037000000000000", "400000036002401620191", "1" + RAY, "1" + RAY), 0);
+        QCOMPARE(text(q, "collateral"), "400.000037");
+        QCOMPARE(text(q, "required"), "400.000037");
+    }
+
     void noDebt()
     {
         const auto p = screen_model::position(health("5" + TOKEN, "0", "1" + RAY, "2" + RAY), 0);
