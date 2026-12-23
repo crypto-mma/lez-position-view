@@ -5,7 +5,7 @@ import Logos.Theme
 import Logos.Controls
 import Logos.Layouts
 
-// One position: a verdict in words, the figures behind it, and the exact integers.
+// One position: whose it is, a verdict in words, the figures behind it, and the exact integers.
 LogosFrame {
     id: root
 
@@ -26,6 +26,8 @@ LogosFrame {
             return qsTr("The required collateral is too large to calculate.");
         if (position.debtFree)
             return qsTr("This position has no debt.");
+        if (position.margin.raw === "0")
+            return qsTr("This position is exactly at the minimum.");
         return position.safe ? qsTr("This position is above the minimum.")
                              : qsTr("This position is below the minimum.");
     }
@@ -41,7 +43,7 @@ LogosFrame {
             return held + " " + qsTr("It is short by %1. Until more collateral is added or debt is repaid, the program refuses new borrowing and withdrawals.")
                 .arg(position.margin.text);
         if (position.margin.raw === "0")
-            return held + " " + qsTr("It is exactly at the minimum, with nothing to spare.");
+            return held + " " + qsTr("There is nothing to spare.");
         return held + " " + qsTr("That leaves %1 to spare.").arg(position.margin.text);
     }
 
@@ -58,11 +60,12 @@ LogosFrame {
             iconItem.brightness: 1
 
             kind: root.position.state === "loading" ? LogosStateView.Loading
-                : ["idle", "invalid_owner", "not_found"].includes(root.position.state)
+                : ["idle", "not_read", "invalid_owner", "not_found"].includes(root.position.state)
                     ? LogosStateView.Empty : LogosStateView.Error
             title: {
                 switch (root.position.state) {
                 case "idle": return qsTr("Enter an owner address");
+                case "not_read": return qsTr("This address hasn't been read yet");
                 case "invalid_owner": return qsTr("No position to show");
                 case "loading": return qsTr("Reading the position");
                 case "not_found": return qsTr("Position not found");
@@ -72,12 +75,13 @@ LogosFrame {
             }
             message: {
                 switch (root.position.state) {
-                case "idle": return qsTr("Its collateral, debt and safety margin appear here.");
+                case "idle": return qsTr("Its collateral, debt and margin over the minimum appear here.");
+                case "not_read": return qsTr("Press Show position to read it.");
                 case "not_found": return qsTr("This program has no open position for %1.").arg(root.owner);
                 case "wallet_closed": return qsTr("Open it in the wallet app, then try again.");
                 case "invalid_owner":
                 case "loading": return "";
-                default: return qsTr("The read failed (%1). Nothing is shown because nothing could be checked.").arg(root.position.code ?? "");
+                default: return qsTr("The read failed (%1), so no position is shown.").arg(root.position.code ?? "");
                 }
             }
             rightActions: [
@@ -94,10 +98,20 @@ LogosFrame {
             Layout.fillWidth: true
             spacing: Theme.spacing.medium
 
-            LogosBadge {
-                objectName: "verdictBadge"
-                text: !root.loaded ? "" : root.position.safe ? qsTr("Safe") : qsTr("Not safe")
-                color: root.verdictColor
+            // From the account that was read, not from the field.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.spacing.small
+
+                LogosText {
+                    text: qsTr("Owner")
+                    color: Theme.palette.textSecondary
+                }
+                LogosCopyableText {
+                    objectName: "positionOwner"
+                    Layout.fillWidth: true
+                    text: root.position.ownerId ?? ""
+                }
             }
             LogosText {
                 objectName: "verdictHeadline"
@@ -105,6 +119,7 @@ LogosFrame {
                 text: root.loaded ? root.headline() : ""
                 font.pixelSize: Theme.typography.panelTitleText
                 font.weight: Theme.typography.weightBold
+                color: root.verdictColor
                 wrapMode: Text.Wrap
             }
             LogosText {
@@ -154,7 +169,7 @@ LogosFrame {
                     objectName: "debtCard"
                     label: qsTr("Projected debt")
                     value: root.position.debt?.text ?? ""
-                    caption: qsTr("Includes the fee so far")
+                    caption: qsTr("Includes the stability fee")
                     valueFontSizeMode: Text.HorizontalFit
                 }
                 LogosStatCard {
@@ -167,13 +182,20 @@ LogosFrame {
                 LogosStatCard {
                     objectName: "ratioCard"
                     label: qsTr("Collateral ratio")
-                    value: root.position.ratio?.text ?? qsTr("No debt")
+                    value: root.position.debtFree ? qsTr("No debt") : root.position.ratio?.text ?? qsTr("Unknown")
                     valueColor: root.position.ratio ? root.verdictColor : Theme.palette.text
                     caption: root.loaded ? qsTr("Minimum %1").arg(root.position.minimumRatio.text) : ""
                     valueFontSizeMode: Text.HorizontalFit
                 }
             }
 
+            LogosText {
+                objectName: "feeLimit"
+                Layout.fillWidth: true
+                text: qsTr("The program adds the fee for at most 7 days after its last update. The debt shown does the same.")
+                color: Theme.palette.textSecondary
+                wrapMode: Text.Wrap
+            }
             ChainTime {
                 objectName: "positionTime"
                 Layout.fillWidth: true
@@ -189,7 +211,6 @@ LogosFrame {
                     { label: qsTr("Projected debt, base units"), value: root.position.debt.raw },
                     { label: qsTr("Required collateral, base units"), value: root.position.required.raw },
                     { label: qsTr("Chain time, milliseconds"), value: root.position.time.raw },
-                    { label: qsTr("Owner"), value: root.position.ownerId },
                     { label: qsTr("Collateral vault"), value: root.position.vaultId }
                 ]
             }

@@ -30,12 +30,19 @@ broken() { # broken <what> <file> <text> <replacement> <the test that has to fai
 }
 
 broken "the verdict is the wrong way round" PositionSection.qml \
-  'safe ? qsTr("Safe") : qsTr("Not safe")' 'safe ? qsTr("Not safe") : qsTr("Safe")' \
-  "position below the minimum"
+  'return position.safe ?' 'return !position.safe ?' "position below the minimum"
+broken "a position exactly at the minimum is called above it" PositionSection.qml \
+  'position.margin.raw === "0"' 'false' "position exactly at the minimum"
+broken "figures stay under another typed address" Main.qml \
+  'position: root.shownPosition' 'position: root.position' "another address typed"
+broken "the figures don't say whose they are" PositionSection.qml \
+  'root.position.ownerId ?? ""' '""' "healthy position"
 broken "the debt is shown as the required collateral" PositionSection.qml \
   'root.position.required?.text' 'root.position.debt?.text' "healthy position"
 broken "a missing position looks like a failed read" PositionSection.qml \
   'case "not_found": return qsTr("Position not found");' '' "position not found"
+broken "a chain clock in the future is not reported" Words.qml \
+  'Math.abs(time.behindMs)' 'time.behindMs' "chain clock far ahead"
 broken "a missing program is not reported" Main.qml \
   'visible: root.protocol.state !== "ok"' 'visible: false' "no program configured"
 broken "the page doesn't load" Main.qml \

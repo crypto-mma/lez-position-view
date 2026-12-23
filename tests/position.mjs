@@ -115,17 +115,25 @@ function cardsFor(name) {
 }
 
 const title = `visible ? title : "(hidden)"`;
-const badge = `visible ? text : "(hidden)"`;
+const line = `visible ? text : "(hidden)"`;
 const HIDDEN = "(hidden)";
 const NO_FIGURES = {
   collateralCard: HIDDEN, debtCard: HIDDEN, requiredCard: HIDDEN, ratioCard: HIDDEN,
 };
 
-// Changes a recorded account's bytes: `edit` gets the program state it holds.
-function editState(account, edit) {
-  const [program, bytes] = Object.entries(accounts[account].data.actor_states)[0];
-  edit(bytes);
-  accounts[account].data.actor_states[program] = bytes;
+// Changes a recorded account's bytes: `edit` gets the state that `program` holds there.
+function editState(account, program, edit) {
+  edit(accounts[account].data.actor_states[program]);
+}
+
+function moveClock(days) {
+  const [program] = Object.keys(accounts[recording.clock].data.actor_states);
+  editState(recording.clock, program, (bytes) => {
+    const view = new DataView(new ArrayBuffer(8));
+    bytes.slice(8, 16).forEach((byte, i) => view.setUint8(i, byte));
+    view.setBigUint64(0, view.getBigUint64(0, true) + BigInt(days) * 86400000n, true);
+    for (let i = 0; i < 8; i++) bytes[8 + i] = view.getUint8(i);
+  });
 }
 
 // ---- tests -----------------------------------------------------------------------------
@@ -157,11 +165,11 @@ test("open wallet: shows the protocol state", async (app) => {
   await expectThat(app, "positionState", "title", "Enter an owner address");
 });
 
-test("healthy position: figures, verdict and margin", async (app) => {
+test("healthy position: owner, figures, verdict and margin", async (app) => {
   await show(app, recording.owners.healthy);
   await expectCards(app, cardsFor("healthy"));
-  await expectThat(app, "verdictBadge", badge, "Safe");
-  await expectThat(app, "verdictHeadline", "text", "This position is above the minimum.");
+  await expectThat(app, "positionOwner", line, recording.owners.healthy);
+  await expectThat(app, "verdictHeadline", line, "This position is above the minimum.");
   const margin = amount(recording.expected.healthy.position.margin, false);
   const words = await on(app, "verdictExplanation", "text");
   if (!words.includes(`That leaves ${margin} to spare.`)) throw new Error(`margin ${margin} not in: ${words}`);
@@ -171,8 +179,19 @@ test("exact values: the integers, unchanged", async (app) => {
   const { collateral, debt, required } = recording.expected.healthy.position;
   await on(app, "positionExactToggle", "clicked()");
   const rows = JSON.parse(await on(app, "positionExact", "JSON.stringify(rows.map(row => row.value))"));
-  for (const raw of [collateral, debt, required, recording.expected.healthy.chainTimeMs, recording.owners.healthy])
+  for (const raw of [collateral, debt, required, recording.expected.healthy.chainTimeMs])
     if (!rows.includes(raw)) throw new Error(`${raw} not in ${rows}`);
+});
+
+test("another address typed: no figures until it is read", async (app) => {
+  await on(app, "ownerField", `text = ${JSON.stringify(recording.owners.belowMinimum)}`);
+  await expectCards(app, NO_FIGURES);
+  await expectThat(app, "verdictHeadline", line, HIDDEN);
+  await expectThat(app, "positionState", title, "This address hasn't been read yet");
+  // The first address again: these are its figures, so they may come back.
+  await on(app, "ownerField", `text = ${JSON.stringify(recording.owners.healthy)}`);
+  await expectCards(app, cardsFor("healthy"));
+  await expectThat(app, "positionOwner", line, recording.owners.healthy);
 });
 
 test("position not found: names the owner and shows no figures", async (app) => {
@@ -185,11 +204,28 @@ test("position not found: names the owner and shows no figures", async (app) => 
 test("position below the minimum: figures, verdict and shortfall", async (app) => {
   await show(app, recording.owners.belowMinimum);
   await expectCards(app, cardsFor("belowMinimum"));
-  await expectThat(app, "verdictBadge", badge, "Not safe");
-  await expectThat(app, "verdictHeadline", "text", "This position is below the minimum.");
+  await expectThat(app, "positionOwner", line, recording.owners.belowMinimum);
+  await expectThat(app, "verdictHeadline", line, "This position is below the minimum.");
   const margin = amount(recording.expected.belowMinimum.position.margin, true);
   const words = await on(app, "verdictExplanation", "text");
   if (!words.includes(`It is short by ${margin}.`)) throw new Error(`shortfall ${margin} not in: ${words}`);
+});
+
+test("position exactly at the minimum: neither above nor below", async (app) => {
+  // The healthy position with its collateral, a u128 after 65 bytes, cut to what its debt needs.
+  const { position: { required }, minimumRatio } = recording.expected.healthy;
+  editState(recording.owners.healthy, recording.stablecoinProgram, (bytes) => {
+    for (let i = 0; i < 16; i++) bytes[65 + i] = Number((BigInt(required) >> BigInt(8 * i)) & 0xffn);
+  });
+  await show(app, recording.owners.healthy);
+  await expectCards(app, {
+    collateralCard: amount(required, false),
+    requiredCard: amount(required, false),
+    ratioCard: percent(BigInt(minimumRatio), 10n ** 27n),
+  });
+  await expectThat(app, "verdictHeadline", line, "This position is exactly at the minimum.");
+  await expectThat(app, "verdictExplanation", `text.endsWith("There is nothing to spare.")`, true);
+  accounts = JSON.parse(pristine);
 });
 
 test("invalid address: an error on the field and no figures", async (app) => {
@@ -200,21 +236,21 @@ test("invalid address: an error on the field and no figures", async (app) => {
 
 test("stale price: says how old and what the limit is", async (app) => {
   await expectThat(app, "priceNotice", "visible", false);
-  // Moves the recorded clock three days on.
-  editState(recording.clock, (bytes) => {
-    const view = new DataView(new ArrayBuffer(8));
-    bytes.slice(8, 16).forEach((byte, i) => view.setUint8(i, byte));
-    view.setBigUint64(0, view.getBigUint64(0, true) + 3n * 86400000n, true);
-    for (let i = 0; i < 8; i++) bytes[8 + i] = view.getUint8(i);
-  });
+  moveClock(3);
   await on(app, "refreshButton", "clicked()");
   await expectThat(app, "priceNotice", title, "Stale market price");
   await expectThat(app, "priceNotice", `message.startsWith("The last market price is 3 days old. The protocol accepts prices up to 24 hours old.")`, true);
 });
 
+test("chain clock far ahead of this computer: says so", async (app) => {
+  moveClock(100 * 365);
+  await on(app, "refreshButton", "clicked()");
+  await expectThat(app, "protocolTime", `text.includes("ahead of this computer")`, true);
+});
+
 test("frozen protocol: says so", async (app) => {
   // is_frozen, after eight fixed-size groups of parameters.
-  editState(recording.engine, (bytes) => { bytes[1 + 7 * 32 + 4 * 16 + 2 * 8] = 1; });
+  editState(recording.engine, recording.stablecoinProgram, (bytes) => { bytes[1 + 7 * 32 + 4 * 16 + 2 * 8] = 1; });
   await on(app, "refreshButton", "clicked()");
   await expectCards(app, { statusCard: "Frozen" });
   await expectThat(app, "frozenNotice", "visible", true);

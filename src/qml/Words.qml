@@ -3,8 +3,8 @@ import QtQml
 
 // Durations and chain times in words. These are milliseconds, not amounts or rates.
 QtObject {
-    // A chain clock further behind than this is called out.
-    readonly property int lateAfterMs: 10 * 60 * 1000
+    // A chain clock further than this from the computer's is called out.
+    readonly property int clockToleranceMs: 10 * 60 * 1000
 
     function duration(ms) {
         const seconds = Math.floor(Number(ms) / 1000);
@@ -21,7 +21,11 @@ QtObject {
         return time ? qsTr("As of %1, by the chain's clock.").arg(time.utc) : "";
     }
 
-    function late(time) {
-        return !!time && time.behindMs > lateAfterMs;
+    function clockWarning(time) {
+        if (!time || Math.abs(time.behindMs) <= clockToleranceMs)
+            return "";
+        return time.behindMs > 0
+            ? qsTr("That is %1 behind this computer, so the chain may have stopped.").arg(duration(time.behindMs))
+            : qsTr("That is %1 ahead of this computer, so one of the two clocks is wrong.").arg(duration(-time.behindMs));
     }
 }

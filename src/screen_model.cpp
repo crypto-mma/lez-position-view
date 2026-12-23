@@ -187,7 +187,8 @@ QVariantMap position(const QVariantMap& health, qint64 nowMs)
         { field("tooLarge"), tooLarge },
         { field("collateral"), amount(collateral, Round::Down) },
         { field("debt"), amount(debt, Round::Up) },
-        { field("required"), amount(required, Round::Up) },
+        // Rounded up, except at the exact minimum, where equal amounts have to read the same.
+        { field("required"), amount(required, margin == 0 ? Round::Down : Round::Up) },
         { field("margin"), amount(margin, against) },
         { field("minimumRatio"), ratio(minimumRatio) },
         { field("redemptionPrice"), price(redemptionPrice) },

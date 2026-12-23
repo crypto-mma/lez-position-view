@@ -143,6 +143,13 @@ private slots:
         QCOMPARE(p.value("safe"), true);
         QCOMPARE(raw(p, "margin"), "0");
         QCOMPARE(text(p, "ratio"), "150%");
+
+        // Equal amounts read the same, although collateral rounds down and the requirement up.
+        const QString uneven = "400000036002401620191";
+        const auto q = screen_model::position(health(uneven, uneven, "1" + RAY, "1" + RAY), 0);
+        QCOMPARE(raw(q, "margin"), "0");
+        QCOMPARE(text(q, "collateral"), "400.000036");
+        QCOMPARE(text(q, "required"), "400.000036");
     }
 
     void noDebt()

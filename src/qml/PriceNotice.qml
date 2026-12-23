@@ -3,7 +3,7 @@ import QtQuick
 import Logos.Controls
 
 // Says so when the market price feed can't be relied on. The feed steers the
-// redemption price, so a stopped feed means the price keeps following an old rate.
+// redemption price, so a stopped feed means the price follows an old rate, then stands still.
 LogosNotice {
     id: root
 
@@ -25,7 +25,7 @@ LogosNotice {
     }
 
     message: {
-        const effect = qsTr("The redemption price below still follows the rate set on %1.").arg(rateSetAt.utc ?? "");
+        const effect = qsTr("The redemption price below follows the rate set on %1, for at most 7 days after that.").arg(rateSetAt.utc ?? "");
         switch (feed.state) {
         case "stale":
             return qsTr("The last market price is %1 old. The protocol accepts prices up to %2 old.")

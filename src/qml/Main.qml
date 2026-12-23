@@ -18,8 +18,14 @@ Rectangle {
 
     property var protocol: ({ state: "loading" })
     property var position: ({ state: "idle" })
-    // The owner of the position on screen, as typed.
+    // The owner that `position` was read for, as typed.
     property string owner: ""
+
+    // A position is on screen only while the field holds the address it was read for.
+    // Otherwise one owner's figures would sit under another owner's address.
+    readonly property string typedOwner: ownerField.text.trim()
+    readonly property var shownPosition: typedOwner === owner ? position
+        : ({ state: typedOwner === "" ? "idle" : "not_read" })
 
     readonly property bool reading: protocol.state === "loading" || position.state === "loading"
 
@@ -63,7 +69,7 @@ Rectangle {
     }
 
     function show(ownerId) {
-        owner = ownerId.trim();
+        owner = ownerId;
         refresh();
     }
 
@@ -129,7 +135,7 @@ Rectangle {
                     Layout.fillWidth: true
                     label: qsTr("Owner address")
                     help: qsTr("The account that opened the position, in base58 or hex.")
-                    error: root.position.state === "invalid_owner"
+                    error: root.shownPosition.state === "invalid_owner"
                         ? qsTr("That isn't a valid account address. Check for missing or extra characters.") : ""
 
                     RowLayout {
@@ -148,8 +154,8 @@ Rectangle {
                             objectName: "showButton"
                             text: qsTr("Show position")
                             variant: LogosButton.Variant.Primary
-                            enabled: root.ready && !root.reading && ownerField.text.trim() !== ""
-                            onClicked: if (enabled) root.show(ownerField.text)
+                            enabled: root.ready && !root.reading && root.typedOwner !== ""
+                            onClicked: if (enabled) root.show(root.typedOwner)
                         }
                     }
                 }
@@ -164,7 +170,7 @@ Rectangle {
                 PositionSection {
                     objectName: "positionSection"
                     Layout.fillWidth: true
-                    position: root.position
+                    position: root.shownPosition
                     owner: root.owner
                     onRetry: root.refresh()
                 }

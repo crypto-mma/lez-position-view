@@ -43,7 +43,7 @@ LogosStateView {
             return qsTr("Program %1 has no initialized protocol on this network. Check the program address and the network.").arg(protocol.programId ?? "")
                 + (where ? "\n" + where : "");
         default:
-            return qsTr("The wallet is open, but the read failed (%1). Nothing is shown because nothing could be checked.").arg(protocol.code ?? "")
+            return qsTr("The read failed (%1). Nothing is shown because nothing could be checked.").arg(protocol.code ?? "")
                 + (where ? "\n" + where : "");
         }
     }
