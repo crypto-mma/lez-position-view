@@ -60,22 +60,21 @@ QString percent(const Int& ratio)
     return decimal(ratio, RATE_DECIMALS - 2, 2, Round::Down) + u'%';
 }
 
-std::optional<Int> yearlyGrowth(const Int& ratePerMillisecond)
+std::optional<Int> compound(const Int& rate, quint64 milliseconds, const Int& one, Round round)
 {
-    const Int one = powerOfTen(RATE_DECIMALS);
     const Int limit = one * 1'000'000;
 
     Int growth = one;
-    Int power = ratePerMillisecond;
-    for (quint64 left = 365ULL * 24 * 60 * 60 * 1000; left != 0; left >>= 1) {
+    Int power = rate;
+    for (quint64 left = milliseconds; left != 0; left >>= 1) {
         if (left & 1)
-            growth = growth * power / one;
+            growth = divide(growth * power, one, round);
         if (left > 1)
-            power = power * power / one;
+            power = divide(power * power, one, round);
         if (growth >= limit || power >= limit)
             return std::nullopt;
     }
-    return growth > one ? growth - one : Int(0);
+    return growth;
 }
 
 } // namespace fixed_point

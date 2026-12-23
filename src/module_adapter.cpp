@@ -38,6 +38,11 @@ ModuleAdapter::Reply ModuleAdapter::currentGlobalState()
     return unwrap(m_modules.stablecoin_module.currentGlobalState(), QStringLiteral("currentGlobalState"));
 }
 
+ModuleAdapter::Reply ModuleAdapter::redemptionPriceState()
+{
+    return unwrap(m_modules.stablecoin_module.redemptionPriceState(), QStringLiteral("redemptionPriceState"));
+}
+
 ModuleAdapter::Reply ModuleAdapter::redemptionRateUpdateQuote()
 {
     return unwrap(m_modules.stablecoin_module.redemptionRateUpdateQuote());
@@ -62,5 +67,15 @@ QString ModuleAdapter::sequencerAddress()
 // by the lez-programs apps uses: an open wallet has a sequencer or lists accounts.
 bool ModuleAdapter::walletOpen()
 {
-    return !sequencerAddress().isEmpty() || !m_modules.lez_core.list_accounts().isEmpty();
+    return !sequencerAddress().isEmpty() || !walletAccounts().isEmpty();
+}
+
+QVariantList ModuleAdapter::walletAccounts()
+{
+    return m_modules.lez_core.list_accounts();
+}
+
+QString ModuleAdapter::base58(const QString& accountIdHex)
+{
+    return m_modules.lez_core.account_id_to_base58(accountIdHex);
 }

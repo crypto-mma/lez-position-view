@@ -6,6 +6,9 @@
 
 namespace {
 
+// Each listed account costs the node several requests, one after the other.
+constexpr int MAXIMUM_LISTED = 20;
+
 bool sameAmounts(const QVariantMap& health, const QVariantMap& account)
 {
     for (const auto* key : { "collateralAmount", "normalizedDebtAmount" }) {
@@ -39,30 +42,65 @@ QVariantMap StablecoinPositionBackend::readProtocol()
     if (!parameters.error.isEmpty())
         return source(describeFailure(adapter, parameters.error));
 
+    const auto priceState = adapter.redemptionPriceState();
+    if (!priceState.error.isEmpty())
+        return source(describeFailure(adapter, priceState.error));
+
     QVariantMap result = screen_model::protocol(
-        globals.value, parameters.value, QDateTime::currentMSecsSinceEpoch());
+        globals.value, parameters.value, priceState.value, QDateTime::currentMSecsSinceEpoch());
     const auto quote = adapter.redemptionRateUpdateQuote();
     result.insert(QStringLiteral("priceFeed"), screen_model::priceFeed(quote.error, quote.value));
     return source(result);
 }
 
-QVariantMap StablecoinPositionBackend::readPosition(QString ownerId)
+QVariantMap StablecoinPositionBackend::readPosition(QString ownerId, QString feePerMillisecond,
+                                                    QString redemptionRatePerMillisecond)
 {
     ModuleAdapter adapter(modules());
     const QString owner = ownerId.trimmed();
 
-    // Two reads, two moments. If a transaction lands between them, read again.
+    // Two reads, two moments. If a transaction lands between them, read again. The account
+    // comes first: most accounts in a wallet have no position, and then it is the only read.
     for (int attempt = 0; attempt < 3; ++attempt) {
-        const auto health = adapter.positionHealth(owner);
-        if (!health.error.isEmpty())
-            return describeFailure(adapter, health.error);
         const auto account = adapter.positionAccount(owner);
         if (!account.error.isEmpty())
             return describeFailure(adapter, account.error);
-        if (sameAmounts(health.value, account.value))
-            return screen_model::position(health.value, QDateTime::currentMSecsSinceEpoch());
+        const auto health = adapter.positionHealth(owner);
+        if (!health.error.isEmpty())
+            return describeFailure(adapter, health.error);
+        if (!sameAmounts(health.value, account.value))
+            continue;
+        QVariantMap result = screen_model::position(health.value, QDateTime::currentMSecsSinceEpoch());
+        result.insert(QStringLiteral("estimate"),
+                      screen_model::estimate(health.value, feePerMillisecond, redemptionRatePerMillisecond));
+        return result;
     }
     return screen_model::failure(QStringLiteral("read_failed"), QStringLiteral("changed_while_reading"));
+}
+
+QVariantMap StablecoinPositionBackend::walletAccounts()
+{
+    ModuleAdapter adapter(modules());
+    if (!adapter.walletOpen())
+        return screen_model::failure(QStringLiteral("wallet_closed"));
+
+    QVariantList owners;
+    int publicCount = 0;
+    int privateCount = 0;
+    for (const QVariant& entry : adapter.walletAccounts()) {
+        const QVariantMap account = entry.toMap();
+        if (!account.value(QStringLiteral("is_public")).toBool()) {
+            ++privateCount;
+        } else if (++publicCount <= MAXIMUM_LISTED) {
+            owners.append(adapter.base58(account.value(QStringLiteral("account_id")).toString()));
+        }
+    }
+    return {
+        { QStringLiteral("state"), QStringLiteral("ok") },
+        { QStringLiteral("owners"), owners },
+        { QStringLiteral("publicCount"), publicCount },
+        { QStringLiteral("privateCount"), privateCount },
+    };
 }
 
 QVariantMap StablecoinPositionBackend::describeFailure(ModuleAdapter& adapter, const QString& error)

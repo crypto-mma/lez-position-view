@@ -45,6 +45,16 @@ broken "a missing position looks like a failed read" PositionSection.qml \
   'case "not_found": return qsTr("Position not found");' '' "position not found"
 broken "a chain clock in the future is not reported" Words.qml \
   'Math.abs(time.behindMs)' 'time.behindMs' "chain clock far ahead"
+broken "a failed read in the list counts as no position" WalletPositions.qml \
+  'failed = failed.concat([next]);' '{}' "a failed read is never"
+broken "the list is read without asking" WalletPositions.qml \
+  'spacing: Theme.spacing.medium' 'onReadyChanged: if (ready) list(); spacing: 0' "reads nothing until asked"
+broken "the list doesn't say that it stops at 20 accounts" WalletPositions.qml \
+  'accounts.publicCount > total' 'false' "many accounts"
+broken "the redemption rate has the wrong direction" ProtocolSection.qml \
+  'case 1: return' 'case -1: return' "open wallet: shows"
+broken "the estimate never reaches the minimum" EstimateSection.qml \
+  'after > horizon.days * 86400000' 'true' "estimate: the ratio"
 broken "a missing program is not reported" Main.qml \
   'visible: root.protocol.state !== "ok"' 'visible: false' "no program configured"
 broken "the page doesn't load" Main.qml \

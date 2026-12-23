@@ -36,8 +36,9 @@ QString decimal(const Int& value, int decimals, int shown, Round round, int leas
 // A 10^27 ratio as a percentage with at most two decimals, rounded down: "149.99%".
 QString percent(const Int& ratio);
 
-// Growth over 365 days of a rate that compounds every millisecond, as a 10^27
-// ratio (0.05 for 5%). Empty when the result is a millionfold or more.
-std::optional<Int> yearlyGrowth(const Int& ratePerMillisecond);
+// What `rate` multiplies a value by when it applies once per millisecond for that long.
+// `rate` and the result are integers scaled by `one`, and every step rounds the given way.
+// Empty when the result is a millionfold or more.
+std::optional<Int> compound(const Int& rate, quint64 milliseconds, const Int& one, Round round);
 
 } // namespace fixed_point

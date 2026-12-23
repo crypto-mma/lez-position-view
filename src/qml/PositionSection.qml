@@ -189,6 +189,15 @@ LogosFrame {
                 }
             }
 
+            EstimateSection {
+                objectName: "estimateSection"
+                visible: !!root.position.estimate?.horizons
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spacing.small
+                Layout.bottomMargin: Theme.spacing.small
+                position: root.position
+            }
+
             LogosText {
                 objectName: "feeLimit"
                 Layout.fillWidth: true

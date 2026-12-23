@@ -10,6 +10,14 @@ namespace {
 
 const QString TOKEN = QString(18, u'0');
 const QString RAY = QString(27, u'0');
+const QString FEE = "1000000000001500000000000000";
+
+const QVariantMap GLOBALS { { "currentRedemptionPrice", "1" + RAY },
+                            { "projectedAt", "1798035815963" }, { "lastUpdatedAt", "1" } };
+const QVariantMap PARAMETERS { { "minimumCollateralizationRatio", "15" + QString(26, u'0') },
+                               { "stabilityFeePerMillisecond", FEE },
+                               { "maximumOraclePriceAgeMilliseconds", "86400000" },
+                               { "isFrozen", true } };
 
 Int integer(const QString& digits)
 {
@@ -92,13 +100,83 @@ private slots:
         QCOMPARE(fixed_point::decimal(integer(digits), 18, 6, up ? Round::Up : Round::Down), expected);
     }
 
-    void yearlyFee()
+    // The expected figures here and in the estimates come from e2e/read_position.py's
+    // yearly_change() and estimate(), which use logarithms instead of repeated squaring.
+    void yearlyRates_data()
     {
-        const auto yearly = [](const QString& rate) { return fixed_point::yearlyGrowth(integer(rate)); };
-        QCOMPARE(fixed_point::percent(*yearly("1" + RAY)), "0%");
-        // e^(1.5e-12 * 31,536,000,000) - 1 = 4.8442%
-        QCOMPARE(fixed_point::percent(*yearly("1000000000001500000000000000")), "4.84%");
-        QVERIFY(!yearly("1000001000000000000000000000"));
+        QTest::addColumn<QString>("rate");
+        QTest::addColumn<QString>("expected");
+        QTest::addColumn<int>("direction");
+        QTest::newRow("none") << "1" + RAY << "0%" << 0;
+        QTest::newRow("growth") << "1000000000002000000000000000" << "6.51%" << 1;
+        QTest::newRow("decline") << "999999999998000000000000000" << "6.11%" << -1;
+        QTest::newRow("largest growth") << "1000000000010000000000000000" << "37.07%" << 1;
+        QTest::newRow("largest decline") << "999999999990000000000000000" << "27.04%" << -1;
+        QTest::newRow("beyond bounds") << "1000001000000000000000000000" << "" << 1;
+    }
+
+    void yearlyRates()
+    {
+        QFETCH(QString, rate);
+        QFETCH(QString, expected);
+        QFETCH(int, direction);
+        const auto p = screen_model::protocol(GLOBALS, PARAMETERS, { { "redemptionRatePerMillisecond", rate } }, 0);
+        QCOMPARE(text(p, "redemptionRate"), expected);
+        QCOMPARE(raw(p, "redemptionRate"), rate);
+        QCOMPARE(p.value("redemptionRate").toMap().value("direction").toInt(), direction);
+    }
+
+    void estimates_data()
+    {
+        QTest::addColumn<QString>("collateral");
+        QTest::addColumn<QString>("rate");
+        QTest::addColumn<QStringList>("ratios");
+        QTest::addColumn<QVariant>("minimumAfterMs");
+        QTest::newRow("reaches the minimum") << "408" << "1000000000002000000000000000"
+            << QStringList { "2039383197265274374128113244", "2035686295235878620460349183",
+                             "2021576813926043509423825855", "1985228077130299975144543582" }
+            << QVariant(qlonglong(5657893514));
+        QTest::newRow("price falls faster than the fee grows") << "408" << "999999999990000000000000000"
+            << QStringList { "2041498726264932826715995455", "2050514234633078545319329934",
+                             "2085444053461945161413283700", "2179391714581776891868400324" }
+            << QVariant();
+        QTest::newRow("at the minimum") << "400" << "1" + RAY
+            << QStringList { "1999740816795434623771447274", "1998186422763019014617479560",
+                             "1992239096971992479392747847", "1976807521476760261963410557" }
+            << QVariant(0);
+        QTest::newRow("below the minimum") << "320" << "999999999990000000000000000"
+            << QStringList { "1601175471580339471934114082", "1608246458535747878681827399",
+                             "1635642394872113852088849960", "1709326834966099523034039470" }
+            << QVariant(0);
+    }
+
+    void estimates()
+    {
+        QFETCH(QString, collateral);
+        QFETCH(QString, rate);
+        QFETCH(QStringList, ratios);
+        QFETCH(QVariant, minimumAfterMs);
+        const auto e = screen_model::estimate(
+            health(collateral + TOKEN, "200" + TOKEN, "1" + RAY, "2" + RAY), FEE, rate);
+        const auto horizons = e.value("horizons").toList();
+        QCOMPARE(horizons.size(), ratios.size());
+        for (int i = 0; i < ratios.size(); ++i)
+            QCOMPARE(raw(horizons[i].toMap(), "ratio"), ratios[i]);
+        QCOMPARE(e.value("minimumAfterMs").toLongLong(), minimumAfterMs.toLongLong());
+        QCOMPARE(e.contains("minimumAfterMs"), minimumAfterMs.isValid());
+    }
+
+    void noEstimate()
+    {
+        const auto estimate = [](const QVariantMap& reply, const QString& rate) {
+            return screen_model::estimate(reply, FEE, rate);
+        };
+        const QVariantMap good = health("600" + TOKEN, "200" + TOKEN, "1" + RAY, "2" + RAY);
+        QVERIFY(estimate(health("5" + TOKEN, "0", "1" + RAY, "2" + RAY), "1" + RAY).isEmpty());
+        QVERIFY(estimate(good, "1000001000000000000000000000").isEmpty());
+        QVERIFY(estimate(good, "").isEmpty());
+        QVERIFY(estimate(good, "0").isEmpty());
+        QVERIFY(estimate({}, "1" + RAY).isEmpty());
     }
 
     void safePosition()
@@ -217,6 +295,7 @@ private slots:
                                        { "maximumOraclePriceAgeMilliseconds", "86400000" } } } }));
         QCOMPARE(stale.value("state"), "stale");
         QCOMPARE(stale.value("ageMs").toLongLong(), 86400001);
+        QCOMPARE(text(stale, "marketPrice"), "1.00");
         QCOMPARE(state(quoteWith({ { "code", "oracle_unavailable" } })), "missing");
         QCOMPARE(state(quoteWith({ { "code", "oracle_future" } })), "future");
         QCOMPARE(state(quoteWith({ { "code", "oracle_price_zero" } })), "zero");
@@ -228,18 +307,17 @@ private slots:
 
     void protocolNeedsEveryField()
     {
-        const QVariantMap globals { { "currentRedemptionPrice", "1" + RAY },
-                                    { "projectedAt", "1798035815963" }, { "lastUpdatedAt", "1" } };
-        QVariantMap parameters { { "minimumCollateralizationRatio", "15" + QString(26, u'0') },
-                                 { "stabilityFeePerMillisecond", "1000000000001500000000000000" },
-                                 { "isFrozen", true } };
-        const auto p = screen_model::protocol(globals, parameters, 0);
+        const QVariantMap priceState { { "redemptionRatePerMillisecond", "1" + RAY } };
+        const auto p = screen_model::protocol(GLOBALS, PARAMETERS, priceState, 0);
         QCOMPARE(text(p, "redemptionPrice"), "1.00");
         QCOMPARE(text(p, "minimumRatio"), "150%");
         QCOMPARE(text(p, "yearlyFee"), "4.84%");
         QCOMPARE(p.value("frozen"), true);
+        QCOMPARE(p.value("priceLimitMs").toLongLong(), 86400000);
+        QVariantMap parameters = PARAMETERS;
         parameters.remove("isFrozen");
-        QCOMPARE(screen_model::protocol(globals, parameters, 0).value("state"), "read_failed");
+        QCOMPARE(screen_model::protocol(GLOBALS, parameters, priceState, 0).value("state"), "read_failed");
+        QCOMPARE(screen_model::protocol(GLOBALS, PARAMETERS, {}, 0).value("state"), "read_failed");
     }
 };
 

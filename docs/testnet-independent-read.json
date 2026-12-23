@@ -1,14 +1,28 @@
 {
- "chainTimeMs": "1798046315963",
+ "chainTimeMs": "1798052801968",
  "redemptionPrice": "1000000000000000000000000000",
+ "redemptionRatePerMillisecond": "1000000000000000000000000000",
+ "redemptionRateYearly": "0.000000000000",
  "minimumRatio": "1500000000000000000000000000",
  "feePerMillisecond": "1000000000001500000000000000",
+ "feeYearly": "0.048440686607",
  "frozen": false,
  "position": {
   "collateral": "600000000000000000000",
   "debt": "200181828558699664510",
   "required": "300272742838049496766",
   "margin": "299727257161950503234",
-  "safe": true
+  "atOrAboveMinimum": true
+ },
+ "marketPrice": "1000000000000000000000000000",
+ "marketPriceAgeMs": "1647786236",
+ "estimate": {
+  "ratioAfterDays": {
+   "1": "2996886627312998829621638863",
+   "7": "2994557154088170415940690860",
+   "30": "2985644268487343879515931805",
+   "90": "2962517930388118469847844978"
+  },
+  "minimumAfterMs": "461492300525"
  }
 }
