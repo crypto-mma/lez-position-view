@@ -38,5 +38,6 @@ broken "a missing position looks like a failed read" PositionSection.qml \
   'case "not_found": return qsTr("Position not found");' '' "position not found"
 broken "a missing program is not reported" Main.qml \
   'visible: root.protocol.state !== "ok"' 'visible: false' "no program configured"
-broken "the page doesn't load" Main.qml 'import QtQuick.Layouts' '' "no program configured"
+broken "the page doesn't load" Main.qml \
+  'property bool ready: false' 'property bol ready: false' "no program configured"
 exit "$missed"

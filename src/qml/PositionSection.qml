@@ -54,6 +54,8 @@ LogosFrame {
             Layout.topMargin: Theme.spacing.large
             Layout.bottomMargin: Theme.spacing.large
             visible: !root.loaded
+            // The info icon is black, and tinting alone leaves black as it is.
+            iconItem.brightness: 1
 
             kind: root.position.state === "loading" ? LogosStateView.Loading
                 : ["idle", "invalid_owner", "not_found"].includes(root.position.state)

@@ -12,6 +12,9 @@ LogosStateView {
     readonly property string where: protocol.sequencer
         ? qsTr("Sequencer: %1").arg(protocol.sequencer) : ""
 
+    // The info icon is black, and tinting alone leaves black as it is.
+    iconItem.brightness: 1
+
     kind: protocol.state === "loading" ? LogosStateView.Loading
         : protocol.state === "read_failed" ? LogosStateView.Error : LogosStateView.Empty
 
