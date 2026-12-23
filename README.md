@@ -34,7 +34,8 @@ This runs Nix in a pinned container and writes three files to `dist/`: `stableco
 doesn't have) and `SHA256SUMS`. `flake.lock` pins every input. The packages run on the machine
 type that Docker runs: on an Apple silicon Mac that is Linux arm64, not macOS.
 
-@TIMES@
+On a 14-core Apple silicon Mac the first build took 568 seconds and a rebuild after a source
+change took 92 seconds. Two builds of the same commit gave identical files.
 
 ## Install
 
@@ -73,11 +74,12 @@ minimum, no position, no program configured, wallet not open, an invalid address
 frozen protocol and a failed read. The expected figures come from `e2e/read_position.py`, which
 decodes the raw accounts itself and shares no code with the app.
 
-To see the tests fail, break a copy of the screen and pass it in:
-
 ```sh
-scripts/test-ui.sh --qml-source stablecoin_position=/src/<your broken copy of src/qml>
+scripts/test-ui.sh --broken
 ```
+
+This breaks a copy of the screen in five ways, one at a time, and checks that the tests notice
+each one.
 
 ### Against a local chain
 
@@ -91,6 +93,19 @@ runs in RISC Zero's dev mode, so its proofs are fake.
 python3 e2e/read_position.py --rpc <url> --program <id> --engine <id> --owner <id>
 python3 e2e/record.py <out dir>/chain.json tests/fixtures/local-chain.json
 ```
+
+### What was checked by hand
+
+On 2026-12-23, with the published Basecamp 0.4.2 AppImage (Linux arm64) and an empty profile:
+
+- It installed the packages that `scripts/build.sh` made and opened the screen
+  ([dialog](docs/install.png), [log](docs/basecamp-0.4.2.log)).
+- On the local chain, both positions matched `e2e/read_position.py` to the last digit
+  ([screen](docs/healthy-exact-values.png), [independent read](docs/healthy-independent-read.json)).
+  The [position below the minimum](docs/below-minimum.png) is shown as not safe.
+- On the public testnet, the position of owner `HwtLBVZ5AZZ4EG2poVL6VjhtxEK7NvF7CEvTvbxjDR5d`
+  matched too. The app also reported that the testnet's market price was 18 days old.
+- The [light theme](docs/light.png) and a 620-pixel-wide window.
 
 ## Versions
 

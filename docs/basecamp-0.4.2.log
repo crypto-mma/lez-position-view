@@ -1,0 +1,16 @@
+LogosBasecamp version 0.4.2 (portable build)
+Core module file installed: "/tmp/u3/modules/lez_core/lez_core_plugin.so"
+Core module file installed: "/tmp/u3/modules/stablecoin_module/stablecoin_module_plugin.so"
+UI plugin file installed: "/tmp/u3/plugins/stablecoin_position/stablecoin_position_backend_plugin.so"
+[2026-12-23 15:18:22.534] [info] [logos] [intents_module] [intents_module] stablecoin_position_backend: cannot read /tmp/u3/plugins/stablecoin_position/stablecoin_position_backend/metadata.json
+UI plugin file installed: "/tmp/u3/plugins/lez_wallet_ui/lez_wallet_ui_backend_plugin.so"
+Loading core dependencies for "lez_wallet_ui" : QList("lez_core", "lez_wallet_ui_backend")
+App launcher clicked: "stablecoin_position"
+Loading UI module: "stablecoin_position"
+Restricted stablecoin_position_backend to stablecoin_position
+Loading core dependencies for "stablecoin_position" : QList("lez_core", "stablecoin_module", "stablecoin_position_backend")
+[2026-12-23 15:19:04.864] [info] [logos] Module loaded: stablecoin_module
+[2026-12-23 15:19:04.894] [info] [logos] Module loaded: stablecoin_position_backend
+Restricted stablecoin_position_backend to stablecoin_position
+MainContainer: Added plugin dock to WorkspaceArea: "Stablecoin Position" (module: "stablecoin_position" )
+Successfully loaded UI module: "stablecoin_position"
